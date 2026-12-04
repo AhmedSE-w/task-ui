@@ -2,14 +2,15 @@ import {useState} from 'react';
 import {Link} from 'react-router';
 import {api} from '../api';
 import {formatDate, statusText} from '../format';
-import {MAIN_STATUSES, movesFor} from '../workflow';
+import {MAIN_STATUSES, movesFor, reasonQuestion, workflowOf} from '../workflow';
 import Avatar from './Avatar';
 import {Empty, ErrorBox, Modal, PriorityBadge} from './ui';
 
 // A Jira-like board: one column per status, one card per task.
 // Drag a card to another column to move the task. While dragging, only the columns
 // the user is allowed to move to light up (same rules as the buttons in Task details).
-const TaskBoard = ({tasks, user, onChange, emptyText = 'No tasks yet.'}) => {
+// `workflows` is the list from GET /v1/workflows: each card follows the moves of its own workflow.
+const TaskBoard = ({tasks, user, workflows, onChange, emptyText = 'No tasks yet.'}) => {
   const [dragged, setDragged] = useState(null);
   const [over, setOver] = useState(null);
   const [error, setError] = useState(null);
@@ -18,7 +19,7 @@ const TaskBoard = ({tasks, user, onChange, emptyText = 'No tasks yet.'}) => {
 
   if (!tasks.length) return <Empty>{emptyText}</Empty>;
 
-  const allowedMoves = dragged ? movesFor(dragged, user) : [];
+  const allowedMoves = dragged ? movesFor(dragged, user, workflowOf(dragged, workflows)) : [];
   const canDropOn = (status) => allowedMoves.some((move) => move.to === status);
 
   // Any other status (blocked, cancelled, or one from a custom workflow such as "qc")
@@ -145,12 +146,12 @@ const TaskBoard = ({tasks, user, onChange, emptyText = 'No tasks yet.'}) => {
       </p>
 
       {needsReason && (
-        <Modal title="Why send back?" onClose={() => setNeedsReason(null)}>
+        <Modal title={reasonQuestion(needsReason.move)} onClose={() => setNeedsReason(null)}>
           <form onSubmit={confirmReason} className="stack">
             <textarea
               value={reason}
               onChange={(e) => setReason(e.target.value)}
-              placeholder="Tell the assignee what to fix"
+              placeholder="Write the reason (the assignee will see it as a comment)"
               rows={3}
               autoFocus
             />

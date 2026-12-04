@@ -42,17 +42,22 @@ The API key comes from `VITE_API_KEY` (default `portal-dev-key`, the key the tas
 ```
 src/
   api.js          every request to the task service (adds the 3 headers)
-  workflow.js     which move buttons to show (copy of the default workflow rules)
+  workflow.js     which move buttons to show, from the task's own workflow
   format.js       dates, status text, history sentences
   session.js      who is using the UI (name + role)
   useLoad.js      load data when a screen opens, reload after a change
   useView.js      remembers board or list
+  useWorkflows.js loads the workflows (GET /v1/workflows)
   components/     left menu, board, task table, avatars, small pieces (badges, errors, modal)
   pages/          one file per screen
 ```
 
 The UI hides buttons the user may not use, but the real rules stay in the backend:
 if a request is refused, the backend's error message is shown on the screen.
+
+Each task follows its own workflow: a manager picks one in "New task" or "Add many tasks",
+and the buttons and board columns come from that workflow's moves.
+This needs `GET /v1/workflows` (task-service PR #43). Without it, the UI falls back to the default workflow.
 
 ## Scripts
 

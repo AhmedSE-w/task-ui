@@ -4,11 +4,13 @@ import {api} from '../api';
 import TaskBoard from '../components/TaskBoard';
 import TaskTable from '../components/TaskTable';
 import ViewToggle from '../components/ViewToggle';
+import WorkflowSelect from '../components/WorkflowSelect';
 import {BackLink, ErrorBox, Field, Loading, StatusBadge} from '../components/ui';
 import {formatDate} from '../format';
 import {useSession} from '../session';
 import {useLoad} from '../useLoad';
 import {useView} from '../useView';
+import {useWorkflows} from '../useWorkflows';
 import {USER_ID_HINT, USER_ID_PATTERN, toUserId} from '../users';
 import {statusRank} from '../workflow';
 
@@ -18,6 +20,7 @@ const ProjectPage = () => {
   const [panel, setPanel] = useState(null); // 'bulk' | 'split' | null
   const [actionError, setActionError] = useState(null);
   const [view, setView] = useView();
+  const workflows = useWorkflows();
   const isManager = user.role !== 'worker';
 
   const {data, error, loading, reload} = useLoad(async () => {
@@ -118,7 +121,9 @@ const ProjectPage = () => {
         </div>
       )}
 
-      {panel === 'bulk' && <BulkForm projectId={project.id} onDone={finished} />}
+      {panel === 'bulk' && (
+        <BulkForm projectId={project.id} workflows={workflows} onDone={finished} />
+      )}
       {panel === 'split' && (
         <SplitForm
           projectId={project.id}
@@ -138,6 +143,7 @@ const ProjectPage = () => {
         <TaskBoard
           tasks={tasks}
           user={user}
+          workflows={workflows}
           onChange={reload}
           emptyText="This project has no tasks yet."
         />
@@ -151,12 +157,13 @@ const ProjectPage = () => {
 };
 
 // POST /v1/tasks/bulk: one task per item, or batches of N items.
-const BulkForm = ({projectId, onDone}) => {
+const BulkForm = ({projectId, workflows, onDone}) => {
   const [form, setForm] = useState({
     title: '',
     task_type: '',
     priority: 'medium',
     reviewer_id: '',
+    workflow_id: '', // empty = the default workflow
     item_type: '',
     item_ids: '',
     batch_size: '',
@@ -181,6 +188,7 @@ const BulkForm = ({projectId, onDone}) => {
       project_id: projectId,
     };
     if (form.reviewer_id.trim()) task.reviewer_id = toUserId(form.reviewer_id);
+    if (form.workflow_id) task.workflow_id = form.workflow_id;
 
     const body = {task, items: ids.map((id) => ({type: form.item_type.trim(), id}))};
     if (size > 0) body.batch_size = size;
@@ -241,6 +249,11 @@ const BulkForm = ({projectId, onDone}) => {
           <input type="number" min="1" value={form.batch_size} onChange={set('batch_size')} />
         </Field>
       </div>
+      <WorkflowSelect
+        workflows={workflows}
+        value={form.workflow_id}
+        onChange={set('workflow_id')}
+      />
       <Field label="Item ids * (one per line)">
         <textarea value={form.item_ids} onChange={set('item_ids')} rows={5} required />
       </Field>

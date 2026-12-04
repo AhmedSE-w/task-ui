@@ -68,6 +68,10 @@ const NewWorkflow = () => {
           <strong>{created.name}</strong> with {created.statuses.length} statuses and{' '}
           {created.transitions.length} moves.
         </p>
+        <p>
+          Managers can now pick it under <strong>Workflow</strong> in “New task” and “Add many
+          tasks”. Each task then shows the buttons of its own workflow.
+        </p>
         <p className="muted small">
           Workflow id: <code>{created.id}</code>
         </p>

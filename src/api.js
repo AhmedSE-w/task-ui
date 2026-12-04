@@ -83,4 +83,5 @@ export const api = {
     request(`/v1/projects/${id}/assign`, {method: 'POST', body: {splits}}),
 
   createWorkflow: (body) => request('/v1/workflows', {method: 'POST', body}),
+  listWorkflows: () => request('/v1/workflows'),
 };
