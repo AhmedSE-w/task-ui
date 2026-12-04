@@ -5,10 +5,14 @@ import TaskBoard from '../components/TaskBoard';
 import TaskTable from '../components/TaskTable';
 import ViewToggle from '../components/ViewToggle';
 import {ErrorBox, Loading} from '../components/ui';
+import {statusText} from '../format';
 import {useSession} from '../session';
 import {useLoad} from '../useLoad';
 import {useView} from '../useView';
+import {useWorkflows} from '../useWorkflows';
+import {statusRank} from '../workflow';
 
+// The statuses of the default workflow, used until the workflows are loaded.
 const STATUSES = ['to_do', 'in_progress', 'in_review', 'done', 'blocked', 'cancelled'];
 
 // Worker: "My tasks" (the backend already returns only tasks where he is assignee or reviewer).
@@ -19,6 +23,14 @@ const TasksPage = () => {
   const [status, setStatus] = useState('');
   const [search, setSearch] = useState('');
   const {data: tasks, error, loading, reload} = useLoad(() => api.listTasks({status}), [status]);
+  const workflows = useWorkflows();
+
+  // Every status of every workflow, so a task in a custom status (like "qc") can be found too.
+  const statuses = workflows
+    ? [...new Set(workflows.flatMap((w) => w.statuses))].sort(
+        (a, b) => statusRank(a) - statusRank(b),
+      )
+    : STATUSES;
 
   const isManager = user.role !== 'worker';
   const shown = (tasks || []).filter((t) => t.title.toLowerCase().includes(search.toLowerCase()));
@@ -57,9 +69,9 @@ const TasksPage = () => {
             aria-label="Status filter"
           >
             <option value="">All statuses</option>
-            {STATUSES.map((s) => (
+            {statuses.map((s) => (
               <option key={s} value={s}>
-                {s.replace('_', ' ')}
+                {statusText(s)}
               </option>
             ))}
           </select>
@@ -80,7 +92,13 @@ const TasksPage = () => {
       ) : (
         tasks &&
         (view === 'board' ? (
-          <TaskBoard tasks={shown} user={user} onChange={reload} emptyText={emptyText} />
+          <TaskBoard
+            tasks={shown}
+            user={user}
+            workflows={workflows}
+            onChange={reload}
+            emptyText={emptyText}
+          />
         ) : (
           <div className="card flush">
             <TaskTable tasks={shown} user={user} emptyText={emptyText} />

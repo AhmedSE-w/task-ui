@@ -1,15 +1,18 @@
 import {useState} from 'react';
 import {useNavigate, useSearchParams} from 'react-router';
 import {api} from '../api';
+import WorkflowSelect from '../components/WorkflowSelect';
 import {BackLink, ErrorBox, Field} from '../components/ui';
 import {useLoad} from '../useLoad';
 import {USER_ID_HINT, USER_ID_PATTERN, toUserId} from '../users';
+import {useWorkflows} from '../useWorkflows';
 
 // One task on one item, or one batch task on many items (one id per line).
 const NewTask = () => {
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const {data: projects} = useLoad(() => api.listProjects());
+  const workflows = useWorkflows();
   const [error, setError] = useState(null);
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState({
@@ -20,6 +23,7 @@ const NewTask = () => {
     reviewer_id: '',
     due_date: '',
     project_id: params.get('project') || '',
+    workflow_id: '', // empty = the default workflow
     item_type: '',
     item_ids: '',
   });
@@ -45,7 +49,7 @@ const NewTask = () => {
       },
     };
     // Optional fields are only sent when filled, otherwise the validator refuses "" for a uuid/date.
-    for (const key of ['due_date', 'project_id']) {
+    for (const key of ['due_date', 'project_id', 'workflow_id']) {
       if (form[key].trim()) body[key] = form[key].trim();
     }
     for (const key of ['assignee_id', 'reviewer_id']) {
@@ -127,6 +131,11 @@ const NewTask = () => {
             <input type="date" value={form.due_date} onChange={set('due_date')} />
           </Field>
         </div>
+        <WorkflowSelect
+          workflows={workflows}
+          value={form.workflow_id}
+          onChange={set('workflow_id')}
+        />
 
         <fieldset>
           <legend>What is the task about?</legend>

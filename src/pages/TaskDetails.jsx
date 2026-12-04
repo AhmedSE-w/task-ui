@@ -15,7 +15,7 @@ import {describeEvent, formatDate, formatDateTime} from '../format';
 import {useSession} from '../session';
 import {useLoad} from '../useLoad';
 import {USER_ID_HINT, USER_ID_PATTERN, toUserId} from '../users';
-import {canDecideItems, movesFor} from '../workflow';
+import {canDecideItems, movesFor, reasonQuestion, workflowOf} from '../workflow';
 
 // One shared screen for everyone. Which buttons appear depends on the task's status + the user's role.
 const TaskDetails = () => {
@@ -24,15 +24,17 @@ const TaskDetails = () => {
   const [actionError, setActionError] = useState(null);
 
   const {data, error, loading, reload} = useLoad(async () => {
-    const [task, comments, events] = await Promise.all([
+    const [task, comments, events, workflows] = await Promise.all([
       api.getTask(id),
       api.listComments(id),
       api.listEvents(id),
+      // Without the workflows the buttons fall back to the default workflow, so don't fail.
+      api.listWorkflows().catch(() => null),
     ]);
     const project = task.project_id
       ? await api.getProject(task.project_id).catch(() => null)
       : null;
-    return {task, comments, events, project};
+    return {task, comments, events, project, workflow: workflowOf(task, workflows)};
   }, [id]);
 
   // Every button goes through here: run the request, show the backend's error if any,
@@ -60,7 +62,7 @@ const TaskDetails = () => {
       </>
     );
 
-  const {task, comments, events, project} = data;
+  const {task, comments, events, project, workflow} = data;
   const isManager = user.role !== 'worker';
 
   return (
@@ -91,13 +93,14 @@ const TaskDetails = () => {
                 <PriorityBadge priority={task.priority} />
               </Info>
               <Info label="Due">{formatDate(task.due_date)}</Info>
+              <Info label="Workflow">{workflow ? workflow.name : '-'}</Info>
               {task.target_kind === 'item' && (
                 <Info label="Item">
                   {task.item_type} #{task.item_id}
                 </Info>
               )}
             </dl>
-            <MoveButtons task={task} user={user} run={run} />
+            <MoveButtons task={task} user={user} workflow={workflow} run={run} />
           </section>
 
           {task.target_kind === 'batch' && <ItemsTable task={task} user={user} run={run} />}
@@ -131,10 +134,10 @@ const Info = ({label, children}) => (
   </div>
 );
 
-const MoveButtons = ({task, user, run}) => {
+const MoveButtons = ({task, user, workflow, run}) => {
   const [sendBack, setSendBack] = useState(null); // the move that needs a reason
   const [reason, setReason] = useState('');
-  const moves = movesFor(task, user);
+  const moves = movesFor(task, user, workflow);
 
   const pending = (task.items || []).filter((item) => item.decision === 'pending').length;
   const blockedByItems = (move) =>
@@ -186,12 +189,12 @@ const MoveButtons = ({task, user, run}) => {
       )}
 
       {sendBack && (
-        <Modal title="Why send back?" onClose={() => setSendBack(null)}>
+        <Modal title={reasonQuestion(sendBack)} onClose={() => setSendBack(null)}>
           <form onSubmit={confirm} className="stack">
             <textarea
               value={reason}
               onChange={(e) => setReason(e.target.value)}
-              placeholder="Tell the assignee what to fix"
+              placeholder="Write the reason (the assignee will see it as a comment)"
               rows={3}
               autoFocus
             />
