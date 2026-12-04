@@ -1,10 +1,20 @@
 import {useState} from 'react';
-import {Link, useNavigate, useParams} from 'react-router';
+import {Link, useParams} from 'react-router';
 import {api} from '../api';
-import {ErrorBox, Field, Loading, Modal, PriorityBadge, StatusBadge} from '../components/ui';
+import Avatar from '../components/Avatar';
+import {
+  BackLink,
+  ErrorBox,
+  Field,
+  Loading,
+  Modal,
+  PriorityBadge,
+  StatusBadge,
+} from '../components/ui';
 import {describeEvent, formatDate, formatDateTime} from '../format';
 import {useSession} from '../session';
 import {useLoad} from '../useLoad';
+import {USER_ID_HINT, USER_ID_PATTERN, toUserId} from '../users';
 import {canDecideItems, movesFor} from '../workflow';
 
 // One shared screen for everyone. Which buttons appear depends on the task's status + the user's role.
@@ -25,16 +35,19 @@ const TaskDetails = () => {
     return {task, comments, events, project};
   }, [id]);
 
-  // Every button goes through here: run the request, show the backend's error if any, then refresh.
+  // Every button goes through here: run the request, show the backend's error if any,
+  // then refresh. Refresh after an error too: maybe someone else changed the task meanwhile,
+  // and the screen should show how it is now.
   const run = async (action) => {
     setActionError(null);
     try {
       await action();
-      reload();
       return true;
     } catch (err) {
       setActionError(err.message);
       return false;
+    } finally {
+      reload();
     }
   };
 
@@ -42,7 +55,7 @@ const TaskDetails = () => {
   if (error)
     return (
       <>
-        <BackLink />
+        <BackLink fallback="/tasks" />
         <ErrorBox message={error} />
       </>
     );
@@ -52,7 +65,7 @@ const TaskDetails = () => {
 
   return (
     <>
-      <BackLink />
+      <BackLink fallback="/tasks" />
       <div className="page-head">
         <h1>{task.title}</h1>
         <StatusBadge status={task.status} />
@@ -68,8 +81,12 @@ const TaskDetails = () => {
                 {project ? <Link to={`/projects/${project.id}`}>{project.name}</Link> : '-'}
               </Info>
               <Info label="Type">{task.task_type}</Info>
-              <Info label="Assignee">{task.assignee_id || 'unassigned'}</Info>
-              <Info label="Reviewer">{task.reviewer_id || '-'}</Info>
+              <Info label="Assignee">
+                <Person name={task.assignee_id} empty="unassigned" />
+              </Info>
+              <Info label="Reviewer">
+                <Person name={task.reviewer_id} empty="-" />
+              </Info>
               <Info label="Priority">
                 <PriorityBadge priority={task.priority} />
               </Info>
@@ -97,17 +114,15 @@ const TaskDetails = () => {
   );
 };
 
-// Go back to wherever the user came from (task list or project page).
-// If the page was opened directly, there is nothing to go back to, so open the task list.
-const BackLink = () => {
-  const navigate = useNavigate();
-  const back = () => (window.history.state?.idx > 0 ? navigate(-1) : navigate('/tasks'));
-  return (
-    <button className="link-button back-link" onClick={back}>
-      ← Back
-    </button>
+const Person = ({name, empty}) =>
+  name ? (
+    <span className="person">
+      <Avatar name={name} size={24} />
+      {name}
+    </span>
+  ) : (
+    <span className="muted">{empty}</span>
   );
-};
 
 const Info = ({label, children}) => (
   <div>
@@ -136,8 +151,9 @@ const MoveButtons = ({task, user, run}) => {
 
   const confirm = async (event) => {
     event.preventDefault();
-    const ok = await run(() => api.moveTask(task.id, {to: sendBack.to, reason}));
-    if (ok) setSendBack(null);
+    await run(() => api.moveTask(task.id, {to: sendBack.to, reason}));
+    // Close the popup even if it failed, so the error message on the page can be seen.
+    setSendBack(null);
   };
 
   if (!moves.length) {
@@ -150,7 +166,11 @@ const MoveButtons = ({task, user, run}) => {
         <button
           key={move.to}
           className={
-            move.to === 'cancelled' || move.to === 'blocked' ? 'danger-outline' : 'primary'
+            move.to === 'cancelled' || move.to === 'blocked'
+              ? 'danger-outline'
+              : move.required
+                ? '' // "Send back" is a second choice, so it is not the mint main button
+                : 'primary'
           }
           disabled={blockedByItems(move)}
           onClick={() => click(move)}
@@ -160,7 +180,8 @@ const MoveButtons = ({task, user, run}) => {
       ))}
       {moves.some(blockedByItems) && (
         <span className="muted small">
-          {pending} item{pending > 1 ? 's' : ''} still need a decision before approving.
+          {pending === 1 ? '1 item still needs' : `${pending} items still need`} a decision before
+          approving.
         </span>
       )}
 
@@ -299,11 +320,14 @@ const Comments = ({comments, run, taskId}) => {
       <ul className="comments">
         {comments.map((comment) => (
           <li key={comment.id}>
-            <div className="comment-head">
-              <strong>{comment.author_id}</strong>
-              <span className="muted small">{formatDateTime(comment.createdAt)}</span>
+            <Avatar name={comment.author_id} size={30} />
+            <div className="comment-bubble">
+              <div className="comment-head">
+                <strong>{comment.author_id}</strong>
+                <span className="muted small">{formatDateTime(comment.createdAt)}</span>
+              </div>
+              <p>{comment.body}</p>
             </div>
-            <p>{comment.body}</p>
           </li>
         ))}
       </ul>
@@ -342,19 +366,25 @@ const ManagerPanel = ({task, run}) => {
     due_date: task.due_date || '',
   });
   const [assignee, setAssignee] = useState('');
+  // Assigning the task to the person who already has it would only add a useless event.
+  const newAssignee = toUserId(assignee);
+  const canAssign = newAssignee !== '' && newAssignee !== task.assignee_id;
+
+  // Only the fields the manager really changed are sent (each one becomes an event).
+  const changes = {};
+  if (form.title.trim() && form.title.trim() !== task.title) changes.title = form.title.trim();
+  if (form.priority !== task.priority) changes.priority = form.priority;
+  if (form.due_date && form.due_date !== task.due_date) changes.due_date = form.due_date;
+  const changed = Object.keys(changes).length > 0;
 
   const save = (event) => {
     event.preventDefault();
-    const changes = {};
-    if (form.title.trim() && form.title !== task.title) changes.title = form.title.trim();
-    if (form.priority !== task.priority) changes.priority = form.priority;
-    if (form.due_date && form.due_date !== task.due_date) changes.due_date = form.due_date;
-    if (Object.keys(changes).length) run(() => api.updateTask(task.id, changes));
+    if (changed) run(() => api.updateTask(task.id, changes));
   };
 
   const assign = async (event) => {
     event.preventDefault();
-    const ok = await run(() => api.assignTask(task.id, assignee.trim().toLowerCase()));
+    const ok = await run(() => api.assignTask(task.id, newAssignee));
     if (ok) setAssignee('');
   };
 
@@ -384,7 +414,9 @@ const ManagerPanel = ({task, run}) => {
             />
           </Field>
         </div>
-        <button type="submit">Save changes</button>
+        <button type="submit" disabled={!changed}>
+          Save changes
+        </button>
       </form>
 
       <hr />
@@ -394,8 +426,10 @@ const ManagerPanel = ({task, run}) => {
           value={assignee}
           onChange={(e) => setAssignee(e.target.value)}
           placeholder={task.assignee_id ? `Reassign (now ${task.assignee_id})` : 'Assign to…'}
+          pattern={USER_ID_PATTERN}
+          title={USER_ID_HINT}
         />
-        <button type="submit" disabled={!assignee.trim()}>
+        <button type="submit" disabled={!canAssign}>
           Assign
         </button>
       </form>

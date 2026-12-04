@@ -107,7 +107,12 @@ const NewProjectForm = ({onCreated}) => {
           <input type="date" value={form.start_date} onChange={set('start_date')} />
         </Field>
         <Field label="Due date">
-          <input type="date" value={form.due_date} onChange={set('due_date')} />
+          <input
+            type="date"
+            value={form.due_date}
+            min={form.start_date || undefined}
+            onChange={set('due_date')}
+          />
         </Field>
       </div>
       <div className="row-end">

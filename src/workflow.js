@@ -5,6 +5,15 @@
 
 const OPEN = ['to_do', 'in_progress', 'in_review'];
 
+// The main path of a task, in order. The board's columns and the project's counts follow it.
+export const MAIN_STATUSES = [...OPEN, 'done'];
+
+// For sorting: the main statuses in their order, any other status (blocked, qc...) after them.
+export const statusRank = (status) => {
+  const index = MAIN_STATUSES.indexOf(status);
+  return index === -1 ? MAIN_STATUSES.length : index;
+};
+
 export const DEFAULT_MOVES = [
   {from: 'to_do', to: 'in_progress', by: ['assignee'], label: 'Start work'},
   {from: 'in_progress', to: 'in_review', by: ['assignee'], label: 'Submit for review'},

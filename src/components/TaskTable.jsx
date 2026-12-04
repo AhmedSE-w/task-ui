@@ -1,5 +1,6 @@
 import {useNavigate} from 'react-router';
 import {formatDate} from '../format';
+import Avatar from './Avatar';
 import {Empty, PriorityBadge, StatusBadge} from './ui';
 
 // A table of tasks. Clicking a row opens Task details.
@@ -43,8 +44,12 @@ const TaskTable = ({tasks, user, emptyText = 'No tasks yet.'}) => {
             <td>
               <PriorityBadge priority={task.priority} />
             </td>
-            <td>{task.assignee_id || <span className="muted">unassigned</span>}</td>
-            <td>{task.reviewer_id || <span className="muted">-</span>}</td>
+            <td>
+              <Person name={task.assignee_id} empty="unassigned" />
+            </td>
+            <td>
+              <Person name={task.reviewer_id} empty="-" />
+            </td>
             <td>{formatDate(task.due_date)}</td>
           </tr>
         ))}
@@ -52,5 +57,15 @@ const TaskTable = ({tasks, user, emptyText = 'No tasks yet.'}) => {
     </table>
   );
 };
+
+const Person = ({name, empty}) =>
+  name ? (
+    <span className="person">
+      <Avatar name={name} size={22} />
+      {name}
+    </span>
+  ) : (
+    <span className="muted">{empty}</span>
+  );
 
 export default TaskTable;
