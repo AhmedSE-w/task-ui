@@ -1,0 +1,406 @@
+import {useState} from 'react';
+import {Link, useNavigate, useParams} from 'react-router';
+import {api} from '../api';
+import {ErrorBox, Field, Loading, Modal, PriorityBadge, StatusBadge} from '../components/ui';
+import {describeEvent, formatDate, formatDateTime} from '../format';
+import {useSession} from '../session';
+import {useLoad} from '../useLoad';
+import {canDecideItems, movesFor} from '../workflow';
+
+// One shared screen for everyone. Which buttons appear depends on the task's status + the user's role.
+const TaskDetails = () => {
+  const {id} = useParams();
+  const {user} = useSession();
+  const [actionError, setActionError] = useState(null);
+
+  const {data, error, loading, reload} = useLoad(async () => {
+    const [task, comments, events] = await Promise.all([
+      api.getTask(id),
+      api.listComments(id),
+      api.listEvents(id),
+    ]);
+    const project = task.project_id
+      ? await api.getProject(task.project_id).catch(() => null)
+      : null;
+    return {task, comments, events, project};
+  }, [id]);
+
+  // Every button goes through here: run the request, show the backend's error if any, then refresh.
+  const run = async (action) => {
+    setActionError(null);
+    try {
+      await action();
+      reload();
+      return true;
+    } catch (err) {
+      setActionError(err.message);
+      return false;
+    }
+  };
+
+  if (loading) return <Loading />;
+  if (error)
+    return (
+      <>
+        <BackLink />
+        <ErrorBox message={error} />
+      </>
+    );
+
+  const {task, comments, events, project} = data;
+  const isManager = user.role !== 'worker';
+
+  return (
+    <>
+      <BackLink />
+      <div className="page-head">
+        <h1>{task.title}</h1>
+        <StatusBadge status={task.status} />
+      </div>
+
+      <ErrorBox message={actionError} />
+
+      <div className="details-grid">
+        <div className="stack">
+          <section className="card">
+            <dl className="info">
+              <Info label="Project">
+                {project ? <Link to={`/projects/${project.id}`}>{project.name}</Link> : '-'}
+              </Info>
+              <Info label="Type">{task.task_type}</Info>
+              <Info label="Assignee">{task.assignee_id || 'unassigned'}</Info>
+              <Info label="Reviewer">{task.reviewer_id || '-'}</Info>
+              <Info label="Priority">
+                <PriorityBadge priority={task.priority} />
+              </Info>
+              <Info label="Due">{formatDate(task.due_date)}</Info>
+              {task.target_kind === 'item' && (
+                <Info label="Item">
+                  {task.item_type} #{task.item_id}
+                </Info>
+              )}
+            </dl>
+            <MoveButtons task={task} user={user} run={run} />
+          </section>
+
+          {task.target_kind === 'batch' && <ItemsTable task={task} user={user} run={run} />}
+
+          <Comments comments={comments} run={run} taskId={task.id} />
+        </div>
+
+        <div className="stack">
+          {isManager && <ManagerPanel key={task.updatedAt} task={task} run={run} />}
+          <History events={events} />
+        </div>
+      </div>
+    </>
+  );
+};
+
+// Go back to wherever the user came from (task list or project page).
+// If the page was opened directly, there is nothing to go back to, so open the task list.
+const BackLink = () => {
+  const navigate = useNavigate();
+  const back = () => (window.history.state?.idx > 0 ? navigate(-1) : navigate('/tasks'));
+  return (
+    <button className="link-button back-link" onClick={back}>
+      ← Back
+    </button>
+  );
+};
+
+const Info = ({label, children}) => (
+  <div>
+    <dt>{label}</dt>
+    <dd>{children}</dd>
+  </div>
+);
+
+const MoveButtons = ({task, user, run}) => {
+  const [sendBack, setSendBack] = useState(null); // the move that needs a reason
+  const [reason, setReason] = useState('');
+  const moves = movesFor(task, user);
+
+  const pending = (task.items || []).filter((item) => item.decision === 'pending').length;
+  const blockedByItems = (move) =>
+    task.target_kind === 'batch' && move.to === 'done' && pending > 0;
+
+  const click = (move) => {
+    if (move.required?.includes('reason')) {
+      setReason('');
+      setSendBack(move);
+      return;
+    }
+    run(() => api.moveTask(task.id, {to: move.to}));
+  };
+
+  const confirm = async (event) => {
+    event.preventDefault();
+    const ok = await run(() => api.moveTask(task.id, {to: sendBack.to, reason}));
+    if (ok) setSendBack(null);
+  };
+
+  if (!moves.length) {
+    return <p className="muted small">No moves for you at this status.</p>;
+  }
+
+  return (
+    <div className="move-bar">
+      {moves.map((move) => (
+        <button
+          key={move.to}
+          className={
+            move.to === 'cancelled' || move.to === 'blocked' ? 'danger-outline' : 'primary'
+          }
+          disabled={blockedByItems(move)}
+          onClick={() => click(move)}
+        >
+          {move.label}
+        </button>
+      ))}
+      {moves.some(blockedByItems) && (
+        <span className="muted small">
+          {pending} item{pending > 1 ? 's' : ''} still need a decision before approving.
+        </span>
+      )}
+
+      {sendBack && (
+        <Modal title="Why send back?" onClose={() => setSendBack(null)}>
+          <form onSubmit={confirm} className="stack">
+            <textarea
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              placeholder="Tell the assignee what to fix"
+              rows={3}
+              autoFocus
+            />
+            <div className="row-end">
+              <button type="button" onClick={() => setSendBack(null)}>
+                Cancel
+              </button>
+              <button className="primary" type="submit" disabled={!reason.trim()}>
+                Confirm
+              </button>
+            </div>
+          </form>
+        </Modal>
+      )}
+    </div>
+  );
+};
+
+const ItemsTable = ({task, user, run}) => {
+  const [rejecting, setRejecting] = useState(null); // item id whose reason box is open
+  const [reason, setReason] = useState('');
+  const canDecide = canDecideItems(task, user);
+
+  const decide = (item, decision, why) =>
+    run(() => api.decideItem(task.id, item.id, why ? {decision, reason: why} : {decision}));
+
+  const confirmReject = async (event, item) => {
+    event.preventDefault();
+    const ok = await decide(item, 'rejected', reason);
+    if (ok) {
+      setRejecting(null);
+      setReason('');
+    }
+  };
+
+  return (
+    <section className="card">
+      <h2>Items</h2>
+      {!canDecide && ['to_do', 'in_progress', 'in_review'].includes(task.status) && (
+        <p className="muted small">
+          {task.status === 'in_review'
+            ? 'Only the reviewer or a manager decides items.'
+            : 'Items are decided by the reviewer while the task is in review.'}
+        </p>
+      )}
+      <table className="table">
+        <thead>
+          <tr>
+            <th>Item</th>
+            <th>Decision</th>
+            <th>Reason</th>
+            {canDecide && <th />}
+          </tr>
+        </thead>
+        <tbody>
+          {task.items.map((item) => (
+            <tr key={item.id}>
+              <td>
+                {item.item_type} #{item.item_id}
+              </td>
+              <td>
+                <span className={`badge decision-${item.decision}`}>{item.decision}</span>
+              </td>
+              <td>{item.reason || <span className="muted">-</span>}</td>
+              {canDecide && (
+                <td className="item-actions">
+                  {rejecting === item.id ? (
+                    <form className="inline-form" onSubmit={(e) => confirmReject(e, item)}>
+                      <input
+                        value={reason}
+                        onChange={(e) => setReason(e.target.value)}
+                        placeholder="Reason"
+                        autoFocus
+                      />
+                      <button className="danger" type="submit" disabled={!reason.trim()}>
+                        Reject
+                      </button>
+                      <button type="button" onClick={() => setRejecting(null)}>
+                        ✕
+                      </button>
+                    </form>
+                  ) : (
+                    <>
+                      <button
+                        className="success"
+                        disabled={item.decision === 'approved'}
+                        onClick={() => decide(item, 'approved')}
+                      >
+                        Approve
+                      </button>
+                      <button
+                        className="danger-outline"
+                        disabled={item.decision === 'rejected'}
+                        onClick={() => {
+                          setReason('');
+                          setRejecting(item.id);
+                        }}
+                      >
+                        Reject
+                      </button>
+                    </>
+                  )}
+                </td>
+              )}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
+  );
+};
+
+const Comments = ({comments, run, taskId}) => {
+  const [text, setText] = useState('');
+
+  const send = async (event) => {
+    event.preventDefault();
+    const ok = await run(() => api.addComment(taskId, text.trim()));
+    if (ok) setText('');
+  };
+
+  return (
+    <section className="card">
+      <h2>Comments</h2>
+      {comments.length === 0 && <p className="muted small">No comments yet.</p>}
+      <ul className="comments">
+        {comments.map((comment) => (
+          <li key={comment.id}>
+            <div className="comment-head">
+              <strong>{comment.author_id}</strong>
+              <span className="muted small">{formatDateTime(comment.createdAt)}</span>
+            </div>
+            <p>{comment.body}</p>
+          </li>
+        ))}
+      </ul>
+      <form className="inline-form" onSubmit={send}>
+        <input
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          placeholder="Write a comment…"
+        />
+        <button className="primary" type="submit" disabled={!text.trim()}>
+          Send
+        </button>
+      </form>
+    </section>
+  );
+};
+
+const History = ({events}) => (
+  <section className="card">
+    <h2>History</h2>
+    <ol className="timeline">
+      {events.map((event) => (
+        <li key={event.id}>
+          <span className="muted small">{formatDateTime(event.createdAt)}</span>
+          <span>{describeEvent(event)}</span>
+        </li>
+      ))}
+    </ol>
+  </section>
+);
+
+const ManagerPanel = ({task, run}) => {
+  const [form, setForm] = useState({
+    title: task.title,
+    priority: task.priority,
+    due_date: task.due_date || '',
+  });
+  const [assignee, setAssignee] = useState('');
+
+  const save = (event) => {
+    event.preventDefault();
+    const changes = {};
+    if (form.title.trim() && form.title !== task.title) changes.title = form.title.trim();
+    if (form.priority !== task.priority) changes.priority = form.priority;
+    if (form.due_date && form.due_date !== task.due_date) changes.due_date = form.due_date;
+    if (Object.keys(changes).length) run(() => api.updateTask(task.id, changes));
+  };
+
+  const assign = async (event) => {
+    event.preventDefault();
+    const ok = await run(() => api.assignTask(task.id, assignee.trim().toLowerCase()));
+    if (ok) setAssignee('');
+  };
+
+  return (
+    <section className="card">
+      <h2>Manage</h2>
+      <form className="stack" onSubmit={save}>
+        <Field label="Title">
+          <input value={form.title} onChange={(e) => setForm({...form, title: e.target.value})} />
+        </Field>
+        <div className="row">
+          <Field label="Priority">
+            <select
+              value={form.priority}
+              onChange={(e) => setForm({...form, priority: e.target.value})}
+            >
+              {['low', 'medium', 'high', 'urgent'].map((p) => (
+                <option key={p}>{p}</option>
+              ))}
+            </select>
+          </Field>
+          <Field label="Due date">
+            <input
+              type="date"
+              value={form.due_date}
+              onChange={(e) => setForm({...form, due_date: e.target.value})}
+            />
+          </Field>
+        </div>
+        <button type="submit">Save changes</button>
+      </form>
+
+      <hr />
+
+      <form className="inline-form" onSubmit={assign}>
+        <input
+          value={assignee}
+          onChange={(e) => setAssignee(e.target.value)}
+          placeholder={task.assignee_id ? `Reassign (now ${task.assignee_id})` : 'Assign to…'}
+        />
+        <button type="submit" disabled={!assignee.trim()}>
+          Assign
+        </button>
+      </form>
+    </section>
+  );
+};
+
+export default TaskDetails;
