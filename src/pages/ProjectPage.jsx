@@ -1,17 +1,24 @@
 import {useState} from 'react';
 import {Link, useParams} from 'react-router';
 import {api} from '../api';
+import TaskBoard from '../components/TaskBoard';
 import TaskTable from '../components/TaskTable';
-import {ErrorBox, Field, Loading, StatusBadge} from '../components/ui';
+import ViewToggle from '../components/ViewToggle';
+import {BackLink, ErrorBox, Field, Loading, StatusBadge} from '../components/ui';
 import {formatDate} from '../format';
 import {useSession} from '../session';
 import {useLoad} from '../useLoad';
+import {useView} from '../useView';
+import {USER_ID_HINT, USER_ID_PATTERN, toUserId} from '../users';
+import {statusRank} from '../workflow';
 
 const ProjectPage = () => {
   const {id} = useParams();
   const {user} = useSession();
   const [panel, setPanel] = useState(null); // 'bulk' | 'split' | null
   const [actionError, setActionError] = useState(null);
+  const [view, setView] = useView();
+  const isManager = user.role !== 'worker';
 
   const {data, error, loading, reload} = useLoad(async () => {
     const [project, tasks] = await Promise.all([
@@ -25,15 +32,15 @@ const ProjectPage = () => {
   if (error)
     return (
       <>
-        <Link to="/projects" className="back-link">
-          ← Projects
-        </Link>
+        <BackLink fallback={isManager ? '/projects' : '/tasks'} />
         <ErrorBox message={error} />
       </>
     );
 
   const {project, tasks} = data;
-  const total = tasks.length;
+  // Count from the backend's progress (all tasks of the project), not from `tasks`:
+  // a worker only gets his own tasks in `tasks`, so "done of total" would be wrong for him.
+  const total = Object.values(project.progress).reduce((sum, count) => sum + count, 0);
   const done = project.progress.done || 0;
   const unassigned = tasks.filter((t) => !t.assignee_id).length;
   const isOpen = project.status === 'open';
@@ -55,11 +62,11 @@ const ProjectPage = () => {
 
   return (
     <>
-      <Link to="/projects" className="back-link">
-        ← Projects
-      </Link>
       <div className="page-head">
         <div>
+          <div className="crumbs">
+            {isManager ? <Link to="/projects">Projects</Link> : 'Project'} / {project.name}
+          </div>
           <h1>{project.name}</h1>
           {project.description && <p className="muted">{project.description}</p>}
         </div>
@@ -81,27 +88,35 @@ const ProjectPage = () => {
           <div style={{width: total ? `${(done / total) * 100}%` : 0}} />
         </div>
         <div className="progress-counts">
-          {Object.entries(project.progress).map(([status, count]) => (
-            <span key={status}>
-              <StatusBadge status={status} /> {count}
-            </span>
-          ))}
+          {Object.entries(project.progress)
+            .sort(([a], [b]) => statusRank(a) - statusRank(b))
+            .map(([status, count]) => (
+              <span key={status}>
+                <StatusBadge status={status} /> {count}
+              </span>
+            ))}
         </div>
       </section>
 
-      <div className="toolbar">
-        <Link className="button" to={`/tasks/new?project=${project.id}`}>
-          + New task
-        </Link>
-        <button onClick={() => setPanel(panel === 'bulk' ? null : 'bulk')}>Add many tasks</button>
-        <button onClick={() => setPanel(panel === 'split' ? null : 'split')} disabled={!unassigned}>
-          Split {unassigned} unassigned by %
-        </button>
-        <span className="spacer" />
-        <button className={isOpen ? 'danger-outline' : ''} onClick={toggleStatus}>
-          {isOpen ? 'Close project' : 'Reopen project'}
-        </button>
-      </div>
+      {/* Only managers change a project, so a worker does not see these buttons. */}
+      {isManager && (
+        <div className="toolbar">
+          <Link className="button" to={`/tasks/new?project=${project.id}`}>
+            + New task
+          </Link>
+          <button onClick={() => setPanel(panel === 'bulk' ? null : 'bulk')}>Add many tasks</button>
+          <button
+            onClick={() => setPanel(panel === 'split' ? null : 'split')}
+            disabled={!unassigned}
+          >
+            Split {unassigned} unassigned by %
+          </button>
+          <span className="spacer" />
+          <button className={isOpen ? 'danger-outline' : ''} onClick={toggleStatus}>
+            {isOpen ? 'Close project' : 'Reopen project'}
+          </button>
+        </div>
+      )}
 
       {panel === 'bulk' && <BulkForm projectId={project.id} onDone={finished} />}
       {panel === 'split' && (
@@ -113,9 +128,24 @@ const ProjectPage = () => {
         />
       )}
 
-      <div className="card flush">
-        <TaskTable tasks={tasks} user={user} emptyText="This project has no tasks yet." />
+      <div className="filters">
+        <h2 className="section-title">{isManager ? 'Tasks' : 'Your tasks in this project'}</h2>
+        <span className="spacer" />
+        <ViewToggle view={view} onChange={setView} />
       </div>
+
+      {view === 'board' ? (
+        <TaskBoard
+          tasks={tasks}
+          user={user}
+          onChange={reload}
+          emptyText="This project has no tasks yet."
+        />
+      ) : (
+        <div className="card flush">
+          <TaskTable tasks={tasks} user={user} emptyText="This project has no tasks yet." />
+        </div>
+      )}
     </>
   );
 };
@@ -150,7 +180,7 @@ const BulkForm = ({projectId, onDone}) => {
       priority: form.priority,
       project_id: projectId,
     };
-    if (form.reviewer_id.trim()) task.reviewer_id = form.reviewer_id.trim();
+    if (form.reviewer_id.trim()) task.reviewer_id = toUserId(form.reviewer_id);
 
     const body = {task, items: ids.map((id) => ({type: form.item_type.trim(), id}))};
     if (size > 0) body.batch_size = size;
@@ -194,7 +224,13 @@ const BulkForm = ({projectId, onDone}) => {
           </select>
         </Field>
         <Field label="Reviewer">
-          <input value={form.reviewer_id} onChange={set('reviewer_id')} placeholder="faisal" />
+          <input
+            value={form.reviewer_id}
+            onChange={set('reviewer_id')}
+            placeholder="faisal"
+            pattern={USER_ID_PATTERN}
+            title={USER_ID_HINT}
+          />
         </Field>
       </div>
       <div className="row">
@@ -220,6 +256,17 @@ const BulkForm = ({projectId, onDone}) => {
   );
 };
 
+// Why "Split" can't be pressed yet, so the user is not left guessing at a grey button.
+// The backend takes whole numbers from 1 to 100 only, and they must add up to 100.
+const splitProblem = (rows, total) => {
+  if (rows.some((row) => !row.user_id.trim())) return 'Write a user in every row.';
+  if (rows.some((row) => !Number.isInteger(Number(row.percent)) || Number(row.percent) < 1)) {
+    return 'Use whole numbers from 1 to 100 (no decimals).';
+  }
+  if (total !== 100) return 'The total must be exactly 100%.';
+  return null;
+};
+
 // POST /v1/projects/:id/assign: split the unassigned tasks by percentage.
 const SplitForm = ({projectId, unassigned, onSplit, onDone}) => {
   const [rows, setRows] = useState([
@@ -230,7 +277,7 @@ const SplitForm = ({projectId, unassigned, onSplit, onDone}) => {
   const [result, setResult] = useState(null);
 
   const total = rows.reduce((sum, row) => sum + (Number(row.percent) || 0), 0);
-  const filled = rows.every((row) => row.user_id.trim() && Number(row.percent) > 0);
+  const problem = splitProblem(rows, total);
 
   const update = (index, key, value) =>
     setRows(rows.map((row, i) => (i === index ? {...row, [key]: value} : row)));
@@ -242,7 +289,7 @@ const SplitForm = ({projectId, unassigned, onSplit, onDone}) => {
       const answer = await api.splitProject(
         projectId,
         rows.map((row) => ({
-          user_id: row.user_id.trim().toLowerCase(),
+          user_id: toUserId(row.user_id),
           percent: Number(row.percent),
         })),
       );
@@ -258,8 +305,8 @@ const SplitForm = ({projectId, unassigned, onSplit, onDone}) => {
       <div className="card form-card stack">
         <h2>Done</h2>
         <ul>
-          {result.map((r) => (
-            <li key={r.user_id}>
+          {result.map((r, i) => (
+            <li key={i}>
               {r.user_id} got {r.count} task{r.count === 1 ? '' : 's'}
             </li>
           ))}
@@ -284,11 +331,14 @@ const SplitForm = ({projectId, unassigned, onSplit, onDone}) => {
             onChange={(e) => update(i, 'user_id', e.target.value)}
             placeholder="user"
             aria-label="User"
+            pattern={USER_ID_PATTERN}
+            title={USER_ID_HINT}
           />
           <input
             type="number"
             min="1"
             max="100"
+            step="1"
             value={row.percent}
             onChange={(e) => update(i, 'percent', e.target.value)}
             aria-label="Percent"
@@ -309,10 +359,11 @@ const SplitForm = ({projectId, unassigned, onSplit, onDone}) => {
           + Add person
         </button>
         <span className={total === 100 ? 'ok-text' : 'warn-text'}>Total: {total}%</span>
-        <button className="primary" type="submit" disabled={total !== 100 || !filled}>
+        <button className="primary" type="submit" disabled={Boolean(problem)}>
           Split
         </button>
       </div>
+      {problem && <p className="muted small split-hint">{problem}</p>}
     </form>
   );
 };

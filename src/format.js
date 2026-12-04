@@ -1,6 +1,9 @@
 export const formatDate = (value) => {
   if (!value) return '-';
-  return new Date(value).toLocaleDateString('en-GB', {
+  // A date without a time ("2026-12-20") is read as local midnight,
+  // so it is never shown as the day before in some time zones.
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(value) ? new Date(`${value}T00:00:00`) : new Date(value);
+  return date.toLocaleDateString('en-GB', {
     day: 'numeric',
     month: 'short',
     year: 'numeric',

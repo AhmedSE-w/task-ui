@@ -1,10 +1,13 @@
 import {useState} from 'react';
 import {Link} from 'react-router';
 import {api} from '../api';
+import TaskBoard from '../components/TaskBoard';
 import TaskTable from '../components/TaskTable';
+import ViewToggle from '../components/ViewToggle';
 import {ErrorBox, Loading} from '../components/ui';
 import {useSession} from '../session';
 import {useLoad} from '../useLoad';
+import {useView} from '../useView';
 
 const STATUSES = ['to_do', 'in_progress', 'in_review', 'done', 'blocked', 'cancelled'];
 
@@ -12,16 +15,42 @@ const STATUSES = ['to_do', 'in_progress', 'in_review', 'done', 'blocked', 'cance
 // Manager/admin: "All tasks" with a "New task" button.
 const TasksPage = () => {
   const {user} = useSession();
+  const [view, setView] = useView();
   const [status, setStatus] = useState('');
-  const {data: tasks, error, loading} = useLoad(() => api.listTasks({status}), [status]);
+  const [search, setSearch] = useState('');
+  const {data: tasks, error, loading, reload} = useLoad(() => api.listTasks({status}), [status]);
 
   const isManager = user.role !== 'worker';
+  const shown = (tasks || []).filter((t) => t.title.toLowerCase().includes(search.toLowerCase()));
+  const emptyText = search
+    ? 'No task matches your search.'
+    : isManager
+      ? 'No tasks yet.'
+      : 'Nothing assigned to you yet.';
 
   return (
     <>
       <div className="page-head">
-        <h1>{isManager ? 'All tasks' : 'My tasks'}</h1>
-        <div className="actions">
+        <div>
+          <div className="crumbs">Work</div>
+          <h1>{isManager ? 'All tasks' : 'My tasks'}</h1>
+        </div>
+        {isManager && (
+          <Link className="button primary" to="/tasks/new">
+            + New task
+          </Link>
+        )}
+      </div>
+
+      <div className="filters">
+        <input
+          className="search"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder="Search tasks"
+          aria-label="Search tasks"
+        />
+        {view === 'list' && (
           <select
             value={status}
             onChange={(e) => setStatus(e.target.value)}
@@ -34,27 +63,29 @@ const TasksPage = () => {
               </option>
             ))}
           </select>
-          {isManager && (
-            <Link className="button primary" to="/tasks/new">
-              + New task
-            </Link>
-          )}
-        </div>
+        )}
+        <span className="spacer" />
+        <ViewToggle
+          view={view}
+          onChange={(next) => {
+            setStatus(''); // the board shows every status as a column
+            setView(next);
+          }}
+        />
       </div>
 
       <ErrorBox message={error} />
       {loading ? (
         <Loading />
       ) : (
-        tasks && (
+        tasks &&
+        (view === 'board' ? (
+          <TaskBoard tasks={shown} user={user} onChange={reload} emptyText={emptyText} />
+        ) : (
           <div className="card flush">
-            <TaskTable
-              tasks={tasks}
-              user={user}
-              emptyText={isManager ? 'No tasks yet.' : 'Nothing assigned to you yet.'}
-            />
+            <TaskTable tasks={shown} user={user} emptyText={emptyText} />
           </div>
-        )
+        ))
       )}
     </>
   );

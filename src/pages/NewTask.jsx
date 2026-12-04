@@ -1,8 +1,9 @@
 import {useState} from 'react';
-import {Link, useNavigate, useSearchParams} from 'react-router';
+import {useNavigate, useSearchParams} from 'react-router';
 import {api} from '../api';
-import {ErrorBox, Field} from '../components/ui';
+import {BackLink, ErrorBox, Field} from '../components/ui';
 import {useLoad} from '../useLoad';
+import {USER_ID_HINT, USER_ID_PATTERN, toUserId} from '../users';
 
 // One task on one item, or one batch task on many items (one id per line).
 const NewTask = () => {
@@ -44,8 +45,11 @@ const NewTask = () => {
       },
     };
     // Optional fields are only sent when filled, otherwise the validator refuses "" for a uuid/date.
-    for (const key of ['assignee_id', 'reviewer_id', 'due_date', 'project_id']) {
+    for (const key of ['due_date', 'project_id']) {
       if (form[key].trim()) body[key] = form[key].trim();
+    }
+    for (const key of ['assignee_id', 'reviewer_id']) {
+      if (form[key].trim()) body[key] = toUserId(form[key]);
     }
 
     try {
@@ -59,9 +63,7 @@ const NewTask = () => {
 
   return (
     <>
-      <Link to="/tasks" className="back-link">
-        ← Back
-      </Link>
+      <BackLink fallback="/tasks" />
       <h1>New task</h1>
       <form className="card form-card stack" onSubmit={submit}>
         <ErrorBox message={error} />
@@ -92,10 +94,22 @@ const NewTask = () => {
         </div>
         <div className="row">
           <Field label="Assignee">
-            <input value={form.assignee_id} onChange={set('assignee_id')} placeholder="ahmed" />
+            <input
+              value={form.assignee_id}
+              onChange={set('assignee_id')}
+              placeholder="ahmed"
+              pattern={USER_ID_PATTERN}
+              title={USER_ID_HINT}
+            />
           </Field>
           <Field label="Reviewer">
-            <input value={form.reviewer_id} onChange={set('reviewer_id')} placeholder="faisal" />
+            <input
+              value={form.reviewer_id}
+              onChange={set('reviewer_id')}
+              placeholder="faisal"
+              pattern={USER_ID_PATTERN}
+              title={USER_ID_HINT}
+            />
           </Field>
         </div>
         <div className="row">
@@ -104,7 +118,7 @@ const NewTask = () => {
               <option value="">No project</option>
               {(projects || []).map((p) => (
                 <option key={p.id} value={p.id}>
-                  {p.name}
+                  {p.status === 'closed' ? `${p.name} (closed)` : p.name}
                 </option>
               ))}
             </select>

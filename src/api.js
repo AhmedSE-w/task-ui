@@ -1,12 +1,19 @@
 // One place that talks to the task service.
 // Every request carries the 3 headers the backend's auth middleware asks for.
+import {ROLES, isUserId} from './users';
 
 const API_KEY = import.meta.env.VITE_API_KEY || 'portal-dev-key';
 const USER_KEY = 'task-ui-user';
 
+// The saved user comes from the browser's storage, so it may be broken or old.
+// A bad value must not crash the app: treat it as "nobody chosen yet".
 export const loadUser = () => {
-  const saved = localStorage.getItem(USER_KEY);
-  return saved ? JSON.parse(saved) : null;
+  try {
+    const user = JSON.parse(localStorage.getItem(USER_KEY));
+    return user && isUserId(user.name) && ROLES.includes(user.role) ? user : null;
+  } catch {
+    return null;
+  }
 };
 
 export const saveUser = (user) => {
@@ -16,20 +23,32 @@ export const saveUser = (user) => {
 
 export const request = async (path, {method = 'GET', body} = {}) => {
   const user = loadUser();
-  const response = await fetch(path, {
-    method,
-    headers: {
-      'content-type': 'application/json',
-      'x-api-key': API_KEY,
-      'x-user-id': user?.name || '',
-      'x-user-role': user?.role || '',
-    },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
+  let response;
+  try {
+    response = await fetch(path, {
+      method,
+      headers: {
+        'content-type': 'application/json',
+        'x-api-key': API_KEY,
+        'x-user-id': user?.name || '',
+        'x-user-role': user?.role || '',
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  } catch {
+    // fetch itself fails only when nothing answers at all
+    // (no network, or the dev server was stopped), so say that instead of "Failed to fetch".
+    throw new Error('Cannot reach the server. Check your connection and that pnpm dev is running.');
+  }
 
   const data = await response.json().catch(() => null);
   if (!response.ok) {
-    // The backend always answers errors as {error: "..."}
+    // The backend always answers errors as {error: "..."}.
+    // An error with no JSON at all means the backend itself did not answer
+    // (Vite's proxy then replies 500 with an empty body).
+    if (!data && response.status >= 500) {
+      throw new Error('The task service is not answering. Is it running? (docker compose up -d)');
+    }
     throw new Error(data?.error || `Request failed (${response.status})`);
   }
   return data;
