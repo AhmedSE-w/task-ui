@@ -11,7 +11,7 @@ const colorFor = (name) => {
 const Avatar = ({name, size = 26}) => {
   if (!name) {
     return (
-      <span className="avatar empty" style={{width: size, height: size}} title="Unassigned">
+      <span className="avatar avatar-empty" style={{width: size, height: size}} title="Unassigned">
         ?
       </span>
     );
