@@ -6,6 +6,9 @@ React + Vite. It has no backend of its own: every `/v1/...` request is forwarded
 Jira-like layout: a left menu, and tasks as a board (one column per status, drag a card to move it)
 or as a list. Colors follow hudhud.sa (mint `#10E391`, dark teal `#184E58`).
 
+**Live:** https://task-ui-tr7x.onrender.com (API docs: https://task-service-8nru.onrender.com/docs).
+It runs on Render's free plan, so the first request after a quiet while can take about a minute.
+
 ## Run
 
 1. Start the task service (in the `task-service` folder):
@@ -58,6 +61,23 @@ if a request is refused, the backend's error message is shown on the screen.
 Each task follows its own workflow: a manager picks one in "New task" or "Add many tasks",
 and the buttons and board columns come from that workflow's moves.
 This needs `GET /v1/workflows` (task-service PR #43). Without it, the UI falls back to the default workflow.
+
+## Deploy (Render)
+
+Three free services in the same region:
+
+| Service        | Type        | Settings                                                                                                                   |
+| -------------- | ----------- | -------------------------------------------------------------------------------------------------------------------------- |
+| Database       | Postgres    | —                                                                                                                          |
+| `task-service` | Web Service | Docker from the task-service repo; `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`; health check `/health`       |
+| `task-ui`      | Static Site | build `npm install -g pnpm@12.14.0 && pnpm install --frozen-lockfile && pnpm run build`, publish `dist`, `NODE_VERSION=24` |
+
+The static site needs two rewrite rules, in this order:
+
+1. `/v1/*` → `https://<task-service URL>/v1/*` (does what the Vite proxy does on your machine)
+2. `/*` → `/index.html` (so a link like `/tasks` opens the app, not a 404)
+
+The repos are connected by their public URL, so a new commit is not deployed by itself: use **Manual Deploy** in Render.
 
 ## Scripts
 

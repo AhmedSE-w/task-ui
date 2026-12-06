@@ -3,6 +3,10 @@
 import {ROLES, isUserId} from './users';
 
 const API_KEY = import.meta.env.VITE_API_KEY || 'portal-dev-key';
+
+// On a developer's machine the fix is a command to run; on the live site the visitor
+// can only wait (a free server sleeps and takes about a minute to wake up).
+const DEV = import.meta.env.DEV;
 const USER_KEY = 'task-ui-user';
 
 // The saved user comes from the browser's storage, so it may be broken or old.
@@ -38,7 +42,11 @@ export const request = async (path, {method = 'GET', body} = {}) => {
   } catch {
     // fetch itself fails only when nothing answers at all
     // (no network, or the dev server was stopped), so say that instead of "Failed to fetch".
-    throw new Error('Cannot reach the server. Check your connection and that pnpm dev is running.');
+    throw new Error(
+      DEV
+        ? 'Cannot reach the server. Check your connection and that pnpm dev is running.'
+        : 'Cannot reach the server. Check your internet connection and try again.',
+    );
   }
 
   const data = await response.json().catch(() => null);
@@ -47,7 +55,11 @@ export const request = async (path, {method = 'GET', body} = {}) => {
     // An error with no JSON at all means the backend itself did not answer
     // (Vite's proxy then replies 500 with an empty body).
     if (!data && response.status >= 500) {
-      throw new Error('The task service is not answering. Is it running? (docker compose up -d)');
+      throw new Error(
+        DEV
+          ? 'The task service is not answering. Is it running? (docker compose up -d)'
+          : 'The server is waking up. Please wait a minute and try again.',
+      );
     }
     throw new Error(data?.error || `Request failed (${response.status})`);
   }
