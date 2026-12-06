@@ -647,10 +647,11 @@ legend {
   box-shadow: 0 0 0 2px var(--surface);
 }
 
-.avatar.empty {
+.avatar-empty {
   background: var(--surface-2);
   color: var(--muted);
   border: 1px dashed #b8c4c7;
+  font-size: 12px;
   box-shadow: none;
 }
 
