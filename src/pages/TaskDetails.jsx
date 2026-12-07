@@ -240,7 +240,7 @@ const ItemsTable = ({task, user, run}) => {
             : 'Items are decided by the reviewer while the task is in review.'}
         </p>
       )}
-      <table className="table">
+      <table className="table stack-table">
         <thead>
           <tr>
             <th>Item</th>
@@ -258,7 +258,9 @@ const ItemsTable = ({task, user, run}) => {
               <td>
                 <span className={`badge decision-${item.decision}`}>{item.decision}</span>
               </td>
-              <td>{item.reason || <span className="muted">-</span>}</td>
+              <td data-label="Reason:" className={item.reason ? undefined : 'hide-on-phone'}>
+                {item.reason || <span className="muted">-</span>}
+              </td>
               {canDecide && (
                 <td className="item-actions">
                   {rejecting === item.id ? (

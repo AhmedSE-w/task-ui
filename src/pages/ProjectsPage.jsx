@@ -36,7 +36,7 @@ const ProjectsPage = () => {
       ) : (
         projects && (
           <div className="card flush">
-            <table className="table clickable">
+            <table className="table clickable stack-table">
               <thead>
                 <tr>
                   <th>Name</th>
@@ -55,8 +55,13 @@ const ProjectsPage = () => {
                     <td>
                       <span className={`badge project-${project.status}`}>{project.status}</span>
                     </td>
-                    <td>{project.owner_id}</td>
-                    <td>{formatDate(project.due_date)}</td>
+                    <td data-label="Owner:">{project.owner_id}</td>
+                    <td
+                      data-label="Due:"
+                      className={project.due_date ? undefined : 'hide-on-phone'}
+                    >
+                      {formatDate(project.due_date)}
+                    </td>
                   </tr>
                 ))}
               </tbody>

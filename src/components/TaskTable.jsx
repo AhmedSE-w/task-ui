@@ -4,6 +4,7 @@ import Avatar from './Avatar';
 import {Empty, PriorityBadge, StatusBadge} from './ui';
 
 // A table of tasks. Clicking a row opens Task details.
+// On phones each row is shown as a small block instead (see .stack-table in index.css).
 const TaskTable = ({tasks, user, emptyText = 'No tasks yet.'}) => {
   const navigate = useNavigate();
 
@@ -16,7 +17,7 @@ const TaskTable = ({tasks, user, emptyText = 'No tasks yet.'}) => {
   };
 
   return (
-    <table className="table clickable">
+    <table className="table clickable stack-table">
       <thead>
         <tr>
           <th>Title</th>
@@ -47,10 +48,12 @@ const TaskTable = ({tasks, user, emptyText = 'No tasks yet.'}) => {
             <td>
               <Person name={task.assignee_id} empty="unassigned" />
             </td>
-            <td>
+            <td className="hide-on-phone">
               <Person name={task.reviewer_id} empty="-" />
             </td>
-            <td>{formatDate(task.due_date)}</td>
+            <td data-label="Due:" className={task.due_date ? undefined : 'hide-on-phone'}>
+              {formatDate(task.due_date)}
+            </td>
           </tr>
         ))}
       </tbody>
