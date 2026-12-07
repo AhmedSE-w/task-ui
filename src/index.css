@@ -237,6 +237,11 @@ fieldset {
   display: flex;
   flex-direction: column;
   gap: 10px;
+  min-width: 0; /* by default a fieldset grows as wide as its content, even past the screen */
+}
+
+.table-scroll {
+  overflow-x: auto;
 }
 
 legend {
@@ -412,11 +417,11 @@ legend {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto 1fr;
   }
+  /* The left menu becomes one row at the top: logo, menu, user. */
   .sidebar {
     position: static;
     height: auto;
     flex-direction: row;
-    flex-wrap: wrap;
     align-items: center;
     gap: 8px;
     padding: 10px 12px;
@@ -427,10 +432,9 @@ legend {
   .sidebar-user-text {
     display: none;
   }
-  /* The menu gets its own row under the brand and the user, so its links are not cut off. */
+  /* If the menu is still too long for the screen, it scrolls sideways instead of being cut off. */
   .sidebar nav {
-    order: 3;
-    flex: 1 0 100%;
+    flex: 1;
     flex-direction: row;
     flex-wrap: nowrap;
     overflow-x: auto;
@@ -456,9 +460,24 @@ legend {
   .details-grid {
     grid-template-columns: 1fr !important;
   }
-  .row {
-    flex-direction: column;
-    align-items: stretch;
+}
+
+/* Phones: only the logo and the menu icons, so the top bar stays one row. */
+@media (max-width: 640px) {
+  .brand-text {
+    display: none;
+  }
+  .sidebar nav a {
+    padding: 8px;
+  }
+  /* Hidden from the eye, but a screen reader still reads the link's name. */
+  .nav-text {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 }
 
@@ -504,6 +523,24 @@ legend {
     no-repeat 11px center;
 }
 
+/* Phones: the search box and the Board/List switch share the first row,
+   and the status filter (list view only) moves under them, so the search box is not squeezed. */
+@media (max-width: 640px) {
+  .filters {
+    flex-wrap: wrap;
+  }
+  .filters .search {
+    flex: 1 1 140px;
+    max-width: none;
+  }
+  .filters .search ~ .spacer {
+    display: none;
+  }
+  .filters select {
+    order: 1;
+  }
+}
+
 .section-title {
   margin: 0;
 }
@@ -535,6 +572,15 @@ legend {
   display: flex;
   gap: 12px;
   align-items: flex-end;
+}
+
+/* Narrow screens: the fields of a row go under each other, full width.
+   This must come after .row: the later rule wins, and .row sets align-items too. */
+@media (max-width: 900px) {
+  .row {
+    flex-direction: column;
+    align-items: stretch;
+  }
 }
 
 .row-end {
@@ -746,6 +792,58 @@ legend {
   background: var(--mint-soft);
   color: var(--teal-900);
   font-weight: 600;
+}
+
+/* Phones: a table with the class "stack-table" does not fit in columns,
+   so each row becomes a small block: the first cell (the name) on top,
+   the other cells next to each other under it. */
+@media (max-width: 640px) {
+  .stack-table,
+  .stack-table tbody {
+    display: block;
+  }
+  .stack-table thead,
+  .stack-table .hide-on-phone {
+    display: none;
+  }
+  .stack-table tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 10px;
+    padding: 12px 0;
+    border-bottom: 1px solid var(--border);
+  }
+  /* A card without padding ("flush") needs the space inside the row instead. */
+  .card.flush .stack-table tr {
+    padding: 12px 16px;
+  }
+  .stack-table tr:last-child {
+    border-bottom: 0;
+  }
+  /* The cells lose their table spacing (the rules for .card .table set it per first/last cell). */
+  .stack-table td,
+  .card .stack-table td:first-child,
+  .card .stack-table td:last-child,
+  .card.flush .stack-table td:first-child,
+  .card.flush .stack-table td:last-child {
+    padding: 0;
+    border: 0;
+  }
+  .stack-table td:first-child {
+    flex: 1 0 100%;
+  }
+  .stack-table td + td {
+    font-size: 0.85rem;
+  }
+  .stack-table td:last-child {
+    margin-left: auto;
+  }
+  /* Without the column headers, some cells need a small label, like "Due 20 Dec 2026". */
+  .stack-table td[data-label]::before {
+    content: attr(data-label) ' ';
+    color: var(--muted);
+  }
 }
 
 .item-actions {
@@ -980,6 +1078,20 @@ legend {
 
 .reviewer-mark {
   opacity: 0.8;
+}
+
+/* A finger is a "coarse" pointer: phones and tablets get the touch text, mouse users the other. */
+.touch-only {
+  display: none;
+}
+
+@media (pointer: coarse) {
+  .mouse-only {
+    display: none;
+  }
+  .touch-only {
+    display: inline;
+  }
 }
 
 /* ---------- task details ---------- */

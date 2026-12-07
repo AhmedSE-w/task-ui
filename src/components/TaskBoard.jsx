@@ -141,8 +141,12 @@ const TaskBoard = ({tasks, user, workflows, onChange, emptyText = 'No tasks yet.
           );
         })}
       </div>
+      {/* Dragging does not work with a finger, so touch screens get another hint (index.css). */}
       <p className="muted small">
-        Drag a card to move it. Only the columns you are allowed to move to light up.
+        <span className="mouse-only">
+          Drag a card to move it. Only the columns you are allowed to move to light up.
+        </span>
+        <span className="touch-only">To move a task, open it and use its buttons.</span>
       </p>
 
       {needsReason && (

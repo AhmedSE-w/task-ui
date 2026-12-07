@@ -124,73 +124,76 @@ const NewWorkflow = () => {
 
         <fieldset>
           <legend>Moves</legend>
-          <table className="table moves-table">
-            <thead>
-              <tr>
-                <th>From</th>
-                <th>To</th>
-                <th>Who can do it</th>
-                <th>Needs reason</th>
-                <th />
-              </tr>
-            </thead>
-            <tbody>
-              {moves.map((move, i) => (
-                <tr key={i}>
-                  <td>
-                    <select
-                      value={move.from}
-                      onChange={(e) => updateMove(i, {from: e.target.value})}
-                    >
-                      <option value="">-</option>
-                      {statuses.map((s) => (
-                        <option key={s}>{s}</option>
-                      ))}
-                    </select>
-                  </td>
-                  <td>
-                    <select value={move.to} onChange={(e) => updateMove(i, {to: e.target.value})}>
-                      <option value="">-</option>
-                      {statuses.map((s) => (
-                        <option key={s}>{s}</option>
-                      ))}
-                    </select>
-                  </td>
-                  <td>
-                    <div className="who">
-                      {WHO.map((who) => (
-                        <label key={who}>
-                          <input
-                            type="checkbox"
-                            checked={move.by.includes(who)}
-                            onChange={() => toggleWho(i, who)}
-                          />
-                          {who}
-                        </label>
-                      ))}
-                    </div>
-                  </td>
-                  <td>
-                    <input
-                      type="checkbox"
-                      checked={move.reason}
-                      onChange={(e) => updateMove(i, {reason: e.target.checked})}
-                      aria-label="Needs reason"
-                    />
-                  </td>
-                  <td>
-                    <button
-                      type="button"
-                      onClick={() => setMoves(moves.filter((_, j) => j !== i))}
-                      aria-label="Remove move"
-                    >
-                      ✕
-                    </button>
-                  </td>
+          {/* On a narrow screen the table scrolls sideways inside this box, not the whole page. */}
+          <div className="table-scroll">
+            <table className="table moves-table">
+              <thead>
+                <tr>
+                  <th>From</th>
+                  <th>To</th>
+                  <th>Who can do it</th>
+                  <th>Needs reason</th>
+                  <th />
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {moves.map((move, i) => (
+                  <tr key={i}>
+                    <td>
+                      <select
+                        value={move.from}
+                        onChange={(e) => updateMove(i, {from: e.target.value})}
+                      >
+                        <option value="">-</option>
+                        {statuses.map((s) => (
+                          <option key={s}>{s}</option>
+                        ))}
+                      </select>
+                    </td>
+                    <td>
+                      <select value={move.to} onChange={(e) => updateMove(i, {to: e.target.value})}>
+                        <option value="">-</option>
+                        {statuses.map((s) => (
+                          <option key={s}>{s}</option>
+                        ))}
+                      </select>
+                    </td>
+                    <td>
+                      <div className="who">
+                        {WHO.map((who) => (
+                          <label key={who}>
+                            <input
+                              type="checkbox"
+                              checked={move.by.includes(who)}
+                              onChange={() => toggleWho(i, who)}
+                            />
+                            {who}
+                          </label>
+                        ))}
+                      </div>
+                    </td>
+                    <td>
+                      <input
+                        type="checkbox"
+                        checked={move.reason}
+                        onChange={(e) => updateMove(i, {reason: e.target.checked})}
+                        aria-label="Needs reason"
+                      />
+                    </td>
+                    <td>
+                      <button
+                        type="button"
+                        onClick={() => setMoves(moves.filter((_, j) => j !== i))}
+                        aria-label="Remove move"
+                      >
+                        ✕
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
           <button
             type="button"
             onClick={() => setMoves([...moves, {from: '', to: '', by: [], reason: false}])}

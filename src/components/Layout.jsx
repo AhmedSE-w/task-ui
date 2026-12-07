@@ -26,6 +26,14 @@ const ICONS = {
   plus: 'M12 5v14M5 12h14',
 };
 
+// One menu link. On phones only the icon shows (see .nav-text in index.css),
+// so the menu fits on the same row as the logo. The title shows the name on hover.
+const NavItem = ({to, icon, label, end}) => (
+  <NavLink to={to} end={end} title={label}>
+    <Icon d={icon} /> <span className="nav-text">{label}</span>
+  </NavLink>
+);
+
 // The left menu, like Jira and Linear, shown on every screen after "Who are you?".
 // The menu shows what each role needs; the real permissions still live in the backend.
 const Layout = () => {
@@ -46,30 +54,23 @@ const Layout = () => {
       <aside className="sidebar">
         <div className="brand">
           <span className="brand-mark">T</span>
-          <span>Task Service</span>
+          <span className="brand-text">Task Service</span>
         </div>
 
         <nav>
           <div className="nav-label">Work</div>
-          {isManager && (
-            <NavLink to="/projects">
-              <Icon d={ICONS.projects} /> Projects
-            </NavLink>
-          )}
-          <NavLink to="/tasks" end>
-            <Icon d={ICONS.tasks} /> {isManager ? 'All tasks' : 'My tasks'}
-          </NavLink>
-          {isManager && (
-            <NavLink to="/tasks/new">
-              <Icon d={ICONS.plus} /> New task
-            </NavLink>
-          )}
+          {isManager && <NavItem to="/projects" icon={ICONS.projects} label="Projects" />}
+          <NavItem
+            to="/tasks"
+            end
+            icon={ICONS.tasks}
+            label={isManager ? 'All tasks' : 'My tasks'}
+          />
+          {isManager && <NavItem to="/tasks/new" icon={ICONS.plus} label="New task" />}
           {user.role === 'admin' && (
             <>
               <div className="nav-label">Settings</div>
-              <NavLink to="/workflows/new">
-                <Icon d={ICONS.workflow} /> New workflow
-              </NavLink>
+              <NavItem to="/workflows/new" icon={ICONS.workflow} label="New workflow" />
             </>
           )}
         </nav>
