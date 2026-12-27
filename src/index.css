@@ -1228,6 +1228,25 @@ legend {
   width: 90px;
 }
 
+/* The items of new tasks: a card per task, a box per item. */
+.item-cards {
+  gap: 10px;
+}
+
+.item-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.item-row {
+  display: flex;
+  gap: 8px;
+}
+
 .split-hint {
   margin: 0;
   text-align: right;

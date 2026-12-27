@@ -2,6 +2,7 @@ import {useState} from 'react';
 import {Link, useParams} from 'react-router';
 import {api} from '../api';
 import Avatar from '../components/Avatar';
+import UserSelect from '../components/UserSelect';
 import {
   BackLink,
   ErrorBox,
@@ -14,7 +15,7 @@ import {
 import {describeEvent, formatDate, formatDateTime} from '../format';
 import {useSession} from '../session';
 import {useLoad} from '../useLoad';
-import {USER_ID_HINT, USER_ID_PATTERN, toUserId} from '../users';
+import {useUsers} from '../useUsers';
 import {canDecideItems, movesFor, reasonQuestion, workflowOf} from '../workflow';
 
 // One shared screen for everyone. Which buttons appear depends on the task's status + the user's role.
@@ -370,10 +371,8 @@ const ManagerPanel = ({task, run}) => {
     priority: task.priority,
     due_date: task.due_date || '',
   });
+  const users = useUsers();
   const [assignee, setAssignee] = useState('');
-  // Assigning the task to the person who already has it would only add a useless event.
-  const newAssignee = toUserId(assignee);
-  const canAssign = newAssignee !== '' && newAssignee !== task.assignee_id;
 
   // Only the fields the manager really changed are sent (each one becomes an event).
   const changes = {};
@@ -389,7 +388,7 @@ const ManagerPanel = ({task, run}) => {
 
   const assign = async (event) => {
     event.preventDefault();
-    const ok = await run(() => api.assignTask(task.id, newAssignee));
+    const ok = await run(() => api.assignTask(task.id, assignee));
     if (ok) setAssignee('');
   };
 
@@ -427,14 +426,16 @@ const ManagerPanel = ({task, run}) => {
       <hr />
 
       <form className="inline-form" onSubmit={assign}>
-        <input
+        {/* The person who already has the task is not in the list: it would only add a useless event. */}
+        <UserSelect
+          users={users}
           value={assignee}
           onChange={(e) => setAssignee(e.target.value)}
-          placeholder={task.assignee_id ? `Reassign (now ${task.assignee_id})` : 'Assign to…'}
-          pattern={USER_ID_PATTERN}
-          title={USER_ID_HINT}
+          empty={task.assignee_id ? `Reassign (now ${task.assignee_id})` : 'Assign to…'}
+          hidden={[task.assignee_id]}
+          aria-label="Assignee"
         />
-        <button type="submit" disabled={!canAssign}>
+        <button type="submit" disabled={!assignee}>
           Assign
         </button>
       </form>
