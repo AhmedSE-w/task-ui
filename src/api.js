@@ -1,5 +1,5 @@
 // One place that talks to the task service.
-// Every request carries the 3 headers the backend's auth middleware asks for.
+// Every request carries the api key of this app and the token of the logged in user.
 import {ROLES, isUserId} from './users';
 
 const API_KEY = import.meta.env.VITE_API_KEY || 'portal-dev-key';
@@ -8,13 +8,14 @@ const API_KEY = import.meta.env.VITE_API_KEY || 'portal-dev-key';
 // can only wait (a free server sleeps and takes about a minute to wake up).
 const DEV = import.meta.env.DEV;
 const USER_KEY = 'task-ui-user';
+export const EXPIRED_EVENT = 'login-expired';
 
 // The saved user comes from the browser's storage, so it may be broken or old.
-// A bad value must not crash the app: treat it as "nobody chosen yet".
+// A bad value must not crash the app: treat it as "nobody logged in".
 export const loadUser = () => {
   try {
     const user = JSON.parse(localStorage.getItem(USER_KEY));
-    return user && isUserId(user.name) && ROLES.includes(user.role) ? user : null;
+    return user?.token && isUserId(user.name) && ROLES.includes(user.role) ? user : null;
   } catch {
     return null;
   }
@@ -34,8 +35,7 @@ export const request = async (path, {method = 'GET', body} = {}) => {
       headers: {
         'content-type': 'application/json',
         'x-api-key': API_KEY,
-        'x-user-id': user?.name || '',
-        'x-user-role': user?.role || '',
+        ...(user && {authorization: `Bearer ${user.token}`}),
       },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
@@ -61,12 +61,16 @@ export const request = async (path, {method = 'GET', body} = {}) => {
           : 'The server is waking up. Please wait a minute and try again.',
       );
     }
+    // The token expired or is not valid any more: go back to the login screen.
+    if (response.status === 401 && user) window.dispatchEvent(new Event(EXPIRED_EVENT));
     throw new Error(data?.error || `Request failed (${response.status})`);
   }
   return data;
 };
 
 export const api = {
+  login: (username, password) => request('/v1/login', {method: 'POST', body: {username, password}}),
+
   listTasks: (filters = {}) => {
     const query = new URLSearchParams(
       Object.entries(filters).filter(([, value]) => value),

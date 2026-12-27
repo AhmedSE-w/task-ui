@@ -1,5 +1,4 @@
-// A user id travels in the x-user-id header, and a header can only carry English characters
-// (an Arabic name makes every request fail). So user ids are English letters, numbers,
+// A user id is the username of the person: English letters, numbers,
 // dot, dash or underscore, always in lower case.
 
 export const USER_ID_PATTERN = '[A-Za-z0-9._\\-]+';

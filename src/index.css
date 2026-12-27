@@ -619,7 +619,7 @@ legend {
   align-items: start;
 }
 
-/* ---------- "Who are you?" ---------- */
+/* ---------- login ---------- */
 
 .center-screen {
   min-height: 100vh;
@@ -644,6 +644,10 @@ legend {
 .login-card .brand {
   color: var(--teal-900);
   padding: 0 0 6px;
+}
+
+.login-card button.primary {
+  justify-content: center;
 }
 
 /* ---------- text helpers ---------- */
@@ -1229,16 +1233,7 @@ legend {
   text-align: right;
 }
 
-/* ---------- chips, quick picks, modal ---------- */
-
-.quick-picks {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  align-items: center;
-  border-top: 1px solid var(--border);
-  padding-top: 14px;
-}
+/* ---------- chips, modal ---------- */
 
 .chips {
   display: flex;
