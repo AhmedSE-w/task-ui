@@ -1,18 +1,21 @@
 import {useState} from 'react';
 import {useNavigate, useSearchParams} from 'react-router';
 import {api} from '../api';
+import ItemCards from '../components/ItemCards';
+import UserSelect from '../components/UserSelect';
 import WorkflowSelect from '../components/WorkflowSelect';
 import {BackLink, ErrorBox, Field} from '../components/ui';
 import {useLoad} from '../useLoad';
-import {USER_ID_HINT, USER_ID_PATTERN, toUserId} from '../users';
+import {useUsers} from '../useUsers';
 import {useWorkflows} from '../useWorkflows';
 
-// One task on one item, or one batch task on many items (one id per line).
+// One task on one item, or one batch task on many items.
 const NewTask = () => {
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const {data: projects} = useLoad(() => api.listProjects());
   const workflows = useWorkflows();
+  const users = useUsers();
   const [error, setError] = useState(null);
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState({
@@ -25,14 +28,11 @@ const NewTask = () => {
     project_id: params.get('project') || '',
     workflow_id: '', // empty = the default workflow
     item_type: '',
-    item_ids: '',
+    item_ids: [''],
   });
 
   const set = (key) => (event) => setForm({...form, [key]: event.target.value});
-  const ids = form.item_ids
-    .split('\n')
-    .map((id) => id.trim())
-    .filter(Boolean);
+  const ids = form.item_ids.map((id) => id.trim()).filter(Boolean);
 
   const submit = async (event) => {
     event.preventDefault();
@@ -49,11 +49,8 @@ const NewTask = () => {
       },
     };
     // Optional fields are only sent when filled, otherwise the validator refuses "" for a uuid/date.
-    for (const key of ['due_date', 'project_id', 'workflow_id']) {
-      if (form[key].trim()) body[key] = form[key].trim();
-    }
-    for (const key of ['assignee_id', 'reviewer_id']) {
-      if (form[key].trim()) body[key] = toUserId(form[key]);
+    for (const key of ['due_date', 'project_id', 'workflow_id', 'assignee_id', 'reviewer_id']) {
+      if (form[key]) body[key] = form[key];
     }
 
     try {
@@ -98,22 +95,10 @@ const NewTask = () => {
         </div>
         <div className="row">
           <Field label="Assignee">
-            <input
-              value={form.assignee_id}
-              onChange={set('assignee_id')}
-              placeholder="ahmed"
-              pattern={USER_ID_PATTERN}
-              title={USER_ID_HINT}
-            />
+            <UserSelect users={users} value={form.assignee_id} onChange={set('assignee_id')} />
           </Field>
           <Field label="Reviewer">
-            <input
-              value={form.reviewer_id}
-              onChange={set('reviewer_id')}
-              placeholder="faisal"
-              pattern={USER_ID_PATTERN}
-              title={USER_ID_HINT}
-            />
+            <UserSelect users={users} value={form.reviewer_id} onChange={set('reviewer_id')} />
           </Field>
         </div>
         <div className="row">
@@ -139,29 +124,14 @@ const NewTask = () => {
 
         <fieldset>
           <legend>What is the task about?</legend>
-          <div className="row">
-            <Field label="Item type *">
-              <input
-                value={form.item_type}
-                onChange={set('item_type')}
-                placeholder="poi"
-                required
-              />
-            </Field>
-            <Field label="Item ids * (one per line)">
-              <textarea
-                value={form.item_ids}
-                onChange={set('item_ids')}
-                rows={3}
-                placeholder="12345"
-                required
-              />
-            </Field>
-          </div>
+          <Field label="Item type *">
+            <input value={form.item_type} onChange={set('item_type')} placeholder="poi" required />
+          </Field>
+          <ItemCards ids={form.item_ids} onChange={(item_ids) => setForm({...form, item_ids})} />
           <p className="muted small">
             {ids.length > 1
               ? `${ids.length} items → one batch task; the reviewer decides each item.`
-              : 'One id → a task on one item. More than one → a batch task.'}
+              : 'One item → a normal task. More than one → a batch task.'}
           </p>
         </fieldset>
 

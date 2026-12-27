@@ -1,8 +1,7 @@
 // A user id is the username of the person: English letters, numbers,
 // dot, dash or underscore, always in lower case.
 
-export const USER_ID_PATTERN = '[A-Za-z0-9._\\-]+';
-export const USER_ID_HINT = 'English letters, numbers, dot, dash or underscore';
+const USER_ID_PATTERN = '[A-Za-z0-9._\\-]+';
 
 export const ROLES = ['worker', 'manager', 'admin'];
 

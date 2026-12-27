@@ -1,17 +1,19 @@
 import {useState} from 'react';
 import {Link, useParams} from 'react-router';
 import {api} from '../api';
+import ItemCards from '../components/ItemCards';
 import TaskBoard from '../components/TaskBoard';
 import TaskTable from '../components/TaskTable';
+import UserSelect from '../components/UserSelect';
 import ViewToggle from '../components/ViewToggle';
 import WorkflowSelect from '../components/WorkflowSelect';
 import {BackLink, ErrorBox, Field, Loading, StatusBadge} from '../components/ui';
 import {formatDate} from '../format';
 import {useSession} from '../session';
 import {useLoad} from '../useLoad';
+import {useUsers} from '../useUsers';
 import {useView} from '../useView';
 import {useWorkflows} from '../useWorkflows';
-import {USER_ID_HINT, USER_ID_PATTERN, toUserId} from '../users';
 import {statusRank} from '../workflow';
 
 const ProjectPage = () => {
@@ -165,18 +167,16 @@ const BulkForm = ({projectId, workflows, onDone}) => {
     reviewer_id: '',
     workflow_id: '', // empty = the default workflow
     item_type: '',
-    item_ids: '',
-    batch_size: '',
+    item_ids: [''],
+    per_task: '1',
   });
+  const users = useUsers();
   const [error, setError] = useState(null);
   const set = (key) => (event) => setForm({...form, [key]: event.target.value});
 
-  const ids = form.item_ids
-    .split('\n')
-    .map((s) => s.trim())
-    .filter(Boolean);
-  const size = Number(form.batch_size);
-  const taskCount = size > 0 ? Math.ceil(ids.length / size) : ids.length;
+  const ids = form.item_ids.map((id) => id.trim()).filter(Boolean);
+  const perTask = Math.max(1, Math.floor(Number(form.per_task)) || 1); // empty = 1
+  const taskCount = Math.ceil(ids.length / perTask);
 
   const submit = async (event) => {
     event.preventDefault();
@@ -187,11 +187,11 @@ const BulkForm = ({projectId, workflows, onDone}) => {
       priority: form.priority,
       project_id: projectId,
     };
-    if (form.reviewer_id.trim()) task.reviewer_id = toUserId(form.reviewer_id);
+    if (form.reviewer_id) task.reviewer_id = form.reviewer_id;
     if (form.workflow_id) task.workflow_id = form.workflow_id;
 
     const body = {task, items: ids.map((id) => ({type: form.item_type.trim(), id}))};
-    if (size > 0) body.batch_size = size;
+    if (perTask > 1) body.batch_size = perTask;
 
     try {
       await api.createTasksBulk(body);
@@ -232,21 +232,15 @@ const BulkForm = ({projectId, workflows, onDone}) => {
           </select>
         </Field>
         <Field label="Reviewer">
-          <input
-            value={form.reviewer_id}
-            onChange={set('reviewer_id')}
-            placeholder="faisal"
-            pattern={USER_ID_PATTERN}
-            title={USER_ID_HINT}
-          />
+          <UserSelect users={users} value={form.reviewer_id} onChange={set('reviewer_id')} />
         </Field>
       </div>
       <div className="row">
         <Field label="Item type *">
           <input value={form.item_type} onChange={set('item_type')} placeholder="poi" required />
         </Field>
-        <Field label="Batch size (empty = one task per item)">
-          <input type="number" min="1" value={form.batch_size} onChange={set('batch_size')} />
+        <Field label="Items in each task">
+          <input type="number" min="1" value={form.per_task} onChange={set('per_task')} />
         </Field>
       </div>
       <WorkflowSelect
@@ -254,12 +248,15 @@ const BulkForm = ({projectId, workflows, onDone}) => {
         value={form.workflow_id}
         onChange={set('workflow_id')}
       />
-      <Field label="Item ids * (one per line)">
-        <textarea value={form.item_ids} onChange={set('item_ids')} rows={5} required />
-      </Field>
+      <ItemCards
+        ids={form.item_ids}
+        onChange={(item_ids) => setForm({...form, item_ids})}
+        perTask={perTask}
+      />
       <div className="row-end">
         <span className="muted small">
-          {ids.length} items → {taskCount} task{taskCount === 1 ? '' : 's'}
+          {ids.length} item{ids.length === 1 ? '' : 's'} → {taskCount} task
+          {taskCount === 1 ? '' : 's'}
         </span>
         <button className="primary" type="submit" disabled={!ids.length}>
           Create tasks
@@ -272,7 +269,7 @@ const BulkForm = ({projectId, workflows, onDone}) => {
 // Why "Split" can't be pressed yet, so the user is not left guessing at a grey button.
 // The backend takes whole numbers from 1 to 100 only, and they must add up to 100.
 const splitProblem = (rows, total) => {
-  if (rows.some((row) => !row.user_id.trim())) return 'Write a user in every row.';
+  if (rows.some((row) => !row.user_id)) return 'Choose a user in every row.';
   if (rows.some((row) => !Number.isInteger(Number(row.percent)) || Number(row.percent) < 1)) {
     return 'Use whole numbers from 1 to 100 (no decimals).';
   }
@@ -286,6 +283,7 @@ const SplitForm = ({projectId, unassigned, onSplit, onDone}) => {
     {user_id: '', percent: 50},
     {user_id: '', percent: 50},
   ]);
+  const users = useUsers();
   const [error, setError] = useState(null);
   const [result, setResult] = useState(null);
 
@@ -302,7 +300,7 @@ const SplitForm = ({projectId, unassigned, onSplit, onDone}) => {
       const answer = await api.splitProject(
         projectId,
         rows.map((row) => ({
-          user_id: toUserId(row.user_id),
+          user_id: row.user_id,
           percent: Number(row.percent),
         })),
       );
@@ -339,13 +337,13 @@ const SplitForm = ({projectId, unassigned, onSplit, onDone}) => {
       <ErrorBox message={error} />
       {rows.map((row, i) => (
         <div className="row split-row" key={i}>
-          <input
+          <UserSelect
+            users={users}
             value={row.user_id}
             onChange={(e) => update(i, 'user_id', e.target.value)}
-            placeholder="user"
+            empty="Choose a user"
+            hidden={rows.filter((_, j) => j !== i).map((other) => other.user_id)}
             aria-label="User"
-            pattern={USER_ID_PATTERN}
-            title={USER_ID_HINT}
           />
           <input
             type="number"

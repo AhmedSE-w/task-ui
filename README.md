@@ -51,6 +51,7 @@ src/
   useLoad.js      load data when a screen opens, reload after a change
   useView.js      remembers board or list
   useWorkflows.js loads the workflows (GET /v1/workflows)
+  useUsers.js     loads the users to pick from (GET /v1/users, managers only)
   components/     left menu, board, task table, avatars, small pieces (badges, errors, modal)
   pages/          one file per screen
 ```
@@ -64,6 +65,9 @@ if a request is refused, the backend's error message is shown on the screen.
 Each task follows its own workflow: a manager picks one in "New task" or "Add many tasks",
 and the buttons and board columns come from that workflow's moves.
 This needs `GET /v1/workflows` (task-service PR #43). Without it, the UI falls back to the default workflow.
+
+People are picked from a list, not typed. This needs `GET /v1/users`,
+so deploy the task service before this UI.
 
 ## Deploy (Render)
 
