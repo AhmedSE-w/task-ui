@@ -24,7 +24,7 @@ It runs on Render's free plan, so the first request after a quiet while can take
    pnpm dev
    ```
 
-3. Open http://localhost:5173 and pick a user (for example `ali` as manager).
+3. Open http://localhost:5173 and log in with one of the demo users of the task service: `omar` (admin), `ali` (manager), `ahmed` or `faisal` (worker). Their password is in the task service's `docker-compose.yml` (`DEMO_USERS_PASSWORD`).
 
 The API key comes from `VITE_API_KEY` (default `portal-dev-key`, the key the task service seeds for development).
 
@@ -32,7 +32,7 @@ The API key comes from `VITE_API_KEY` (default `portal-dev-key`, the key the tas
 
 | URL              | Screen               | Who                                        |
 | ---------------- | -------------------- | ------------------------------------------ |
-| `/`              | Who are you?         | everyone (the service has no login)        |
+| `/`              | Log in               | everyone                                   |
 | `/tasks`         | My tasks / All tasks | board or list; worker sees own tasks only  |
 | `/tasks/new`     | New task             | manager, admin                             |
 | `/tasks/:id`     | Task details         | everyone; buttons depend on status + role  |
@@ -44,16 +44,19 @@ The API key comes from `VITE_API_KEY` (default `portal-dev-key`, the key the tas
 
 ```
 src/
-  api.js          every request to the task service (adds the 3 headers)
+  api.js          every request to the task service (adds the api key and the token)
   workflow.js     which move buttons to show, from the task's own workflow
   format.js       dates, status text, history sentences
-  session.js      who is using the UI (name + role)
+  session.js      who is logged in (name, role and token)
   useLoad.js      load data when a screen opens, reload after a change
   useView.js      remembers board or list
   useWorkflows.js loads the workflows (GET /v1/workflows)
   components/     left menu, board, task table, avatars, small pieces (badges, errors, modal)
   pages/          one file per screen
 ```
+
+The login returns a token (JWT) that works for 8 hours and is sent with every request.
+When the backend no longer accepts it, the UI goes back to the login screen.
 
 The UI hides buttons the user may not use, but the real rules stay in the backend:
 if a request is refused, the backend's error message is shown on the screen.
@@ -66,11 +69,11 @@ This needs `GET /v1/workflows` (task-service PR #43). Without it, the UI falls b
 
 Three free services in the same region:
 
-| Service        | Type        | Settings                                                                                                                   |
-| -------------- | ----------- | -------------------------------------------------------------------------------------------------------------------------- |
-| Database       | Postgres    | —                                                                                                                          |
-| `task-service` | Web Service | Docker from the task-service repo; `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`; health check `/health`       |
-| `task-ui`      | Static Site | build `npm install -g pnpm@12.14.0 && pnpm install --frozen-lockfile && pnpm run build`, publish `dist`, `NODE_VERSION=24` |
+| Service        | Type        | Settings                                                                                                                                                  |
+| -------------- | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Database       | Postgres    | —                                                                                                                                                         |
+| `task-service` | Web Service | Docker from the task-service repo; `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `JWT_SECRET`, `DEMO_USERS_PASSWORD`; health check `/health` |
+| `task-ui`      | Static Site | build `npm install -g pnpm@12.14.0 && pnpm install --frozen-lockfile && pnpm run build`, publish `dist`, `NODE_VERSION=24`                                |
 
 The static site needs two rewrite rules, in this order:
 

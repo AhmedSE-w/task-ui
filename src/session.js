@@ -1,7 +1,7 @@
 import {createContext, useContext} from 'react';
 
-// Who is using the UI right now: {name, role}.
-// The task service has no login (the Portal does that), so the user picks it on the first screen.
+// Who is logged in right now: {name, role, token}.
+// The role here only decides what to show. The backend reads the real one from the token.
 export const SessionContext = createContext(null);
 
 export const useSession = () => useContext(SessionContext);

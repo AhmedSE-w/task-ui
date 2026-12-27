@@ -1,4 +1,4 @@
-import {NavLink, Navigate, Outlet, useNavigate} from 'react-router';
+import {NavLink, Navigate, Outlet} from 'react-router';
 import {useSession} from '../session';
 import Avatar from './Avatar';
 
@@ -34,20 +34,14 @@ const NavItem = ({to, icon, label, end}) => (
   </NavLink>
 );
 
-// The left menu, like Jira and Linear, shown on every screen after "Who are you?".
+// The left menu, like Jira and Linear, shown on every screen after the login.
 // The menu shows what each role needs; the real permissions still live in the backend.
 const Layout = () => {
-  const {user, changeUser} = useSession();
-  const navigate = useNavigate();
+  const {user, logOut} = useSession();
 
   if (!user) return <Navigate to="/" replace />;
 
   const isManager = user.role === 'manager' || user.role === 'admin';
-
-  const switchUser = () => {
-    changeUser(null);
-    navigate('/');
-  };
 
   return (
     <div className="shell">
@@ -81,8 +75,8 @@ const Layout = () => {
             <strong>{user.name}</strong>
             <span>{user.role}</span>
           </div>
-          <button className="switch" onClick={switchUser} title="Switch user">
-            Switch
+          <button className="switch" onClick={logOut}>
+            Log out
           </button>
         </div>
       </aside>
